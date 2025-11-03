@@ -1,0 +1,142 @@
+{
+  "eras": [
+    {
+      "name": "Prehistoric Era",
+      "index": 0,
+      "description": "The dawn of humanity. Survive with basic tools and fire.",
+      "technologies": ["Fire", "Stone Tools", "Language"],
+      "units": ["Caveman", "Hunter", "Gatherer"],
+      "buildings": ["Cave", "Fire Pit", "Stone Circle"],
+      "requirements": {
+        "population": 10,
+        "technology_count": 2,
+        "time_minimum": 300
+      }
+    },
+    {
+      "name": "Stone Age",
+      "index": 1,
+      "description": "Agriculture begins. Permanent settlements emerge.",
+      "technologies": ["Agriculture", "Animal Domestication", "Pottery"],
+      "units": ["Farmer", "Warrior", "Shaman"],
+      "buildings": ["Hut", "Granary", "Shrine"],
+      "requirements": {
+        "population": 25,
+        "technology_count": 4,
+        "time_minimum": 600
+      }
+    },
+    {
+      "name": "Copper Age",
+      "index": 2,
+      "description": "First metals discovered. Trade networks develop.",
+      "technologies": ["Copper Working", "Wheel", "Writing"],
+      "units": ["Copper Warrior", "Trader", "Scribe"],
+      "buildings": ["Workshop", "Market", "Temple"],
+      "requirements": {
+        "population": 50,
+        "technology_count": 6,
+        "time_minimum": 900
+      }
+    },
+    {
+      "name": "Bronze Age",
+      "index": 3,
+      "description": "Bronze working revolutionizes tools and weapons.",
+      "technologies": ["Bronze Working", "Mathematics", "Sailing"],
+      "units": ["Bronze Warrior", "Sailor", "Priest"],
+      "buildings": ["Barracks", "Harbor", "Library"],
+      "requirements": {
+        "population": 100,
+        "technology_count": 8,
+        "time_minimum": 1200
+      }
+    },
+    {
+      "name": "Iron Age",
+      "index": 4,
+      "description": "Iron tools and weapons dominate warfare.",
+      "technologies": ["Iron Working", "Currency", "Roads"],
+      "units": ["Iron Warrior", "Cavalry", "Engineer"],
+      "buildings": ["Forge", "Mint", "Road Network"],
+      "requirements": {
+        "population": 200,
+        "technology_count": 10,
+        "time_minimum": 1500
+      }
+    }
+  ],
+  "civilizations": [
+    {
+      "name": "Western European",
+      "bonuses": [
+        "Construction 25% faster",
+        "Knights +2 attack",
+        "Castles +50% hit points"
+      ],
+      "unique_units": {
+        "medieval": "Knight Templar",
+        "renaissance": "Conquistador",
+        "industrial": "Musketeer"
+      }
+    },
+    {
+      "name": "Asian",
+      "bonuses": [
+        "Population limit +20%",
+        "Technologies 15% cheaper",
+        "Gunpowder units +1 range"
+      ],
+      "unique_units": {
+        "ancient": "Chu Ko Nu",
+        "medieval": "Samurai",
+        "renaissance": "Fire Lance"
+      }
+    },
+    {
+      "name": "Middle Eastern",
+      "bonuses": [
+        "Trade income +25%",
+        "Siege units +2 attack",
+        "Desert movement +50%"
+      ],
+      "unique_units": {
+        "ancient": "Scythed Chariot",
+        "medieval": "Mameluke",
+        "renaissance": "Janissary"
+      }
+    }
+  ],
+  "resources": [
+    {
+      "name": "Food",
+      "description": "Sustains population growth",
+      "sources": ["Hunting", "Gathering", "Farming", "Fishing"],
+      "uses": ["Training units", "Research", "Population growth"]
+    },
+    {
+      "name": "Wood",
+      "description": "Construction and fuel",
+      "sources": ["Forests", "Trees"],
+      "uses": ["Buildings", "Ships", "Siege engines"]
+    },
+    {
+      "name": "Stone",
+      "description": "Durable construction material",
+      "sources": ["Quarries", "Mountains"],
+      "uses": ["Fortifications", "Monuments", "Advanced buildings"]
+    },
+    {
+      "name": "Metal",
+      "description": "Tools and weapons",
+      "sources": ["Mines", "Hills"],
+      "uses": ["Weapons", "Tools", "Currency"]
+    },
+    {
+      "name": "Knowledge",
+      "description": "Technological advancement",
+      "sources": ["Research", "Libraries", "Schools"],
+      "uses": ["Technologies", "Era advancement", "Special abilities"]
+    }
+  ]
+}

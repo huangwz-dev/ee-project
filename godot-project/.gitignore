@@ -1,0 +1,22 @@
+# Godot 4+ specific ignores
+.godot/
+.import/
+
+# Exported builds
+simple-build/
+*.exe
+*.pck
+*.x86_64
+*.app
+
+# Docker temp files
+.dockerignore
+
+# OS specific
+.DS_Store
+Thumbs.db
+
+# Editor specific
+*.swp
+*.swo
+*~
