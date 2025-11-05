@@ -105,26 +105,56 @@ func get_terrain_type_from_height(height: float) -> TerrainType:
 		return TerrainType.SNOW_PEAKS
 
 func create_terrain_mesh():
-	print("Creating simple flat terrain...")
+	print("Creating terrain with height and texture-based colors...")
 	
-	# Just a flat green plane - no height, no fancy stuff
+	# Create a texture from terrain data
+	var terrain_texture = create_terrain_texture()
+	
+	# Create heightmap mesh
 	var plane = PlaneMesh.new()
 	plane.size = Vector2(world_width * tile_size, world_height * tile_size)
-	plane.subdivide_width = 1
-	plane.subdivide_depth = 1
+	plane.subdivide_width = world_width - 1
+	plane.subdivide_depth = world_height - 1
 	
 	if terrain_mesh:
 		terrain_mesh.mesh = plane
 		
-		# Simple bright green material
+		# Apply height to mesh vertices
+		var surface_array = plane.get_mesh_arrays()
+		if surface_array.size() > 0:
+			var vertices = surface_array[Mesh.ARRAY_VERTEX] as PackedVector3Array
+			
+			# Modify heights based on height_map
+			for i in range(vertices.size()):
+				var vertex = vertices[i]
+				# Map vertex position back to tile coordinates
+				var tile_x = int((vertex.x / tile_size) + world_width / 2.0)
+				var tile_z = int((vertex.z / tile_size) + world_height / 2.0)
+				
+				# Clamp to valid range
+				tile_x = clamp(tile_x, 0, world_width - 1)
+				tile_z = clamp(tile_z, 0, world_height - 1)
+				
+				# Get height from height_map and apply
+				var height = height_map[tile_z][tile_x]
+				vertex.y = (height - sea_level) * height_scale
+				vertices[i] = vertex
+			
+			# Update mesh with new heights
+			surface_array[Mesh.ARRAY_VERTEX] = vertices
+			var array_mesh = ArrayMesh.new()
+			array_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface_array)
+			terrain_mesh.mesh = array_mesh
+		
+		# Material with terrain texture
 		var material = StandardMaterial3D.new()
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.albedo_color = Color(0.3, 0.8, 0.2)  # Bright green
+		material.albedo_texture = terrain_texture
+		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST  # Pixelated look for clear colors
 		terrain_mesh.set_surface_override_material(0, material)
 		
-		print("Simple flat green terrain created: ", world_width * tile_size, "x", world_height * tile_size, " units")
+		print("Terrain created with ", world_width, "x", world_height, " tiles, varied heights and colors")
 		
-		# Add collision
+		# Add collision (flat for simplicity)
 		var static_body = StaticBody3D.new()
 		var collision_shape = CollisionShape3D.new()
 		var box_shape = BoxShape3D.new()
@@ -134,6 +164,19 @@ func create_terrain_mesh():
 		static_body.add_child(collision_shape)
 		static_body.collision_layer = 1
 		terrain_mesh.add_child(static_body)
+
+func create_terrain_texture() -> ImageTexture:
+	"""Create a texture where each pixel represents a terrain tile's color"""
+	var image = Image.create(world_width, world_height, false, Image.FORMAT_RGB8)
+	
+	for y in range(world_height):
+		for x in range(world_width):
+			var terrain_type = terrain_map[y][x]
+			var height = height_map[y][x]
+			var color = get_terrain_color(terrain_type, height)
+			image.set_pixel(x, y, color)
+	
+	return ImageTexture.create_from_image(image)
 
 func get_terrain_color(terrain_type: TerrainType, height: float) -> Color:
 	# Realistic terrain colors with varied grass tones
