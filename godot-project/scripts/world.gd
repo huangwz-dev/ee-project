@@ -221,36 +221,53 @@ func create_terrain_mesh():
 	# Create a texture from terrain data
 	var terrain_texture = create_terrain_texture()
 	
-	# Create heightmap mesh with more subdivisions for smoother terrain
+	# Create heightmap mesh with MUCH higher subdivisions for smooth terrain
 	var plane = PlaneMesh.new()
 	plane.size = Vector2(world_width * tile_size, world_height * tile_size)
-	# Higher subdivisions = smoother terrain (but heavier)
-	plane.subdivide_width = world_width - 1
-	plane.subdivide_depth = world_height - 1
+	# Ultra-high subdivisions for smooth, natural terrain (8x detail)
+	plane.subdivide_width = (world_width * 4) - 1
+	plane.subdivide_depth = (world_height * 4) - 1
 	
 	print("Plane mesh size: ", plane.size, ", subdivisions: ", plane.subdivide_width, "x", plane.subdivide_depth)
 	
 	if terrain_mesh:
 		terrain_mesh.mesh = plane
 		
-		# Apply height to mesh vertices
+		# Apply height to mesh vertices with smooth interpolation
 		var surface_array = plane.get_mesh_arrays()
 		if surface_array.size() > 0:
 			var vertices = surface_array[Mesh.ARRAY_VERTEX] as PackedVector3Array
 			
-			# Modify heights based on height_map
+			# Smooth height application with bilinear interpolation
 			for i in range(vertices.size()):
 				var vertex = vertices[i]
-				# Map vertex position back to tile coordinates
-				var tile_x = int((vertex.x / tile_size) + world_width / 2.0)
-				var tile_z = int((vertex.z / tile_size) + world_height / 2.0)
+				# Map vertex position to tile coordinates (float for interpolation)
+				var tile_x = (vertex.x / tile_size) + world_width / 2.0
+				var tile_z = (vertex.z / tile_size) + world_height / 2.0
 				
-				# Clamp to valid range
+				# Bilinear interpolation for ultra-smooth terrain
 				tile_x = clamp(tile_x, 0, world_width - 1)
 				tile_z = clamp(tile_z, 0, world_height - 1)
 				
-				# Get height from height_map and apply
-				var height = height_map[tile_z][tile_x]
+				var x0 = int(floor(tile_x))
+				var x1 = min(x0 + 1, world_width - 1)
+				var z0 = int(floor(tile_z))
+				var z1 = min(z0 + 1, world_height - 1)
+				
+				var fx = tile_x - x0
+				var fz = tile_z - z0
+				
+				# Get heights at four corners
+				var h00 = height_map[z0][x0]
+				var h10 = height_map[z0][x1]
+				var h01 = height_map[z1][x0]
+				var h11 = height_map[z1][x1]
+				
+				# Bilinear interpolation
+				var h0 = lerp(h00, h10, fx)
+				var h1 = lerp(h01, h11, fx)
+				var height = lerp(h0, h1, fz)
+				
 				vertex.y = (height - sea_level) * height_scale
 				vertices[i] = vertex
 			
@@ -260,40 +277,53 @@ func create_terrain_mesh():
 			array_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface_array)
 			terrain_mesh.mesh = array_mesh
 		
-		# Realistic PBR material with advanced features
+		# Create photorealistic PBR material with normal mapping
 		var material = StandardMaterial3D.new()
 		material.albedo_texture = terrain_texture
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		
-		# PBR settings for realistic terrain
+		# Generate normal map from height data for realistic lighting
+		var normal_texture = create_normal_map()
+		material.normal_enabled = true
+		material.normal_texture = normal_texture
+		material.normal_scale = 1.5  # Subtle surface detail
+		
+		# CRITICAL: Realistic PBR settings
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-		material.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX  # Realistic specular
+		material.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY  # Photorealistic diffuse
+		material.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 		
-		# Natural terrain material properties
-		material.metallic = 0.0  # Soil is not metallic
-		material.roughness = 0.95  # Very rough surface (soil/earth)
+		# Natural earth material properties
+		material.metallic = 0.0
+		material.roughness = 0.95  # Earth is very rough (matte)
 		
-		# Subsurface scattering for organic look (subtle)
-		material.subsurf_scatter_enabled = true
-		material.subsurf_scatter_strength = 0.05
-		material.subsurf_scatter_skin_mode = false
-		
-		# Ambient occlusion for depth and realism
+		# Enable depth features
 		material.ao_enabled = true
-		material.ao_light_affect = 0.8
-		material.ao_on_uv2 = false
+		material.ao_light_affect = 1.2  # Strong ambient occlusion
 		
-		# Height-based displacement effect (makes terrain feel more 3D)
-		material.heightmap_enabled = false  # We already have actual geometry height
+		# Detail texture for close-up realism
+		material.detail_enabled = true
+		material.detail_mask = create_detail_mask()
+		material.detail_albedo = create_detail_texture()
+		material.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+		material.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
 		
-		# Normal mapping would go here if we had a normal map texture
-		# For now, rely on geometry and lighting
-		
-		# Anisotropy for directional highlights (subtle)
-		material.anisotropy_enabled = false  # Soil is isotropic
-		
-		# Clearcoat disabled (not relevant for terrain)
+		# Disable cartoon effects
+		material.emission_enabled = false
+		material.rim_enabled = false
 		material.clearcoat_enabled = false
+		material.anisotropy_enabled = false
+		material.heightmap_enabled = false
+		material.subsurf_scatter_enabled = false
+		material.backlight_enabled = false
+		material.refraction_enabled = false
+		material.proximity_fade_enabled = false
+		material.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_DISABLED
+		
+		# Depth and detail
+		material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
+		material.cull_mode = BaseMaterial3D.CULL_BACK
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
 		
 		terrain_mesh.set_surface_override_material(0, material)
 		
@@ -317,113 +347,77 @@ func create_terrain_mesh():
 		terrain_mesh.add_child(static_body)
 
 func create_terrain_texture() -> ImageTexture:
-	"""Create a photorealistic texture with detailed soil patterns"""
-	# Create ultra high-res texture for realism
-	var tex_width = world_width * 8  # 8x resolution for ultra detail
-	var tex_height = world_height * 8
+	"""Create texture with smooth color transitions based on height"""
+	var tex_width = world_width * 4
+	var tex_height = world_height * 4
 	var image = Image.create(tex_width, tex_height, false, Image.FORMAT_RGB8)
 	
-	# Multi-layer detail noise for photorealistic terrain
-	var detail_noise = FastNoiseLite.new()
-	detail_noise.seed = randi()
-	detail_noise.frequency = 1.2  # High frequency for fine grain
-	detail_noise.fractal_octaves = 4
-	detail_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
-	
-	# Macro detail noise for larger patterns
-	var macro_noise = FastNoiseLite.new()
-	macro_noise.seed = randi() + 500
-	macro_noise.frequency = 0.3
-	macro_noise.fractal_octaves = 3
-	
-	# Micro detail for soil particles
-	var micro_noise = FastNoiseLite.new()
-	micro_noise.seed = randi() + 1000
-	micro_noise.frequency = 3.0
-	micro_noise.fractal_octaves = 2
+	# Very subtle natural variation
+	var noise = FastNoiseLite.new()
+	noise.seed = randi()
+	noise.frequency = 0.6
+	noise.fractal_octaves = 2
+	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
 	
 	for y in range(tex_height):
 		for x in range(tex_width):
-			# Map texture coordinates back to terrain tiles
-			var tile_x = float(x) / 8.0
-			var tile_y = float(y) / 8.0
+			var tile_x_float = float(x) / 4.0
+			var tile_y_float = float(y) / 4.0
 			
-			var ix = int(tile_x)
-			var iy = int(tile_y)
+			# Bilinear sampling for smooth color transitions
+			var x0 = int(floor(tile_x_float))
+			var x1 = min(x0 + 1, world_width - 1)
+			var y0 = int(floor(tile_y_float))
+			var y1 = min(y0 + 1, world_height - 1)
 			
-			# Clamp to valid range
-			ix = clamp(ix, 0, world_width - 1)
-			iy = clamp(iy, 0, world_height - 1)
+			var fx = tile_x_float - x0
+			var fy = tile_y_float - y0
 			
-			var soil_type = soil_map[iy][ix]
-			var height = height_map[iy][ix]
-			var base_color = get_soil_color(soil_type)
+			# Sample heights at four corners for smooth gradient
+			var h00 = height_map[y0][x0]
+			var h10 = height_map[y0][x1]
+			var h01 = height_map[y1][x0]
+			var h11 = height_map[y1][x1]
 			
-			# Multi-layer noise for photorealism
-			var detail = detail_noise.get_noise_2d(float(x), float(y))
-			detail = (detail + 1.0) / 2.0  # Convert to 0-1
+			# Interpolated height
+			var h0 = lerp(h00, h10, fx)
+			var h1 = lerp(h01, h11, fx)
+			var height = lerp(h0, h1, fy)
 			
-			var macro = macro_noise.get_noise_2d(float(x) * 0.5, float(y) * 0.5)
-			macro = (macro + 1.0) / 2.0
+			# Sample moisture for blending
+			var m00 = moisture_map[y0][x0]
+			var m10 = moisture_map[y0][x1]
+			var m01 = moisture_map[y1][x0]
+			var m11 = moisture_map[y1][x1]
 			
-			var micro = micro_noise.get_noise_2d(float(x), float(y))
-			micro = (micro + 1.0) / 2.0
+			var m0 = lerp(m00, m10, fx)
+			var m1 = lerp(m01, m11, fx)
+			var moisture = lerp(m0, m1, fy)
 			
-			# Apply sophisticated multi-layer detail based on soil type
-			var final_color = base_color
+			# Get base color from HEIGHT-BASED gradient (smooth transitions)
+			var base_color = get_color_from_height(height, moisture)
 			
-			if soil_type == SoilType.SANDY_SOIL or soil_type == SoilType.DESERT_SOIL:
-				# Sandy: high contrast micro detail, subtle macro patterns
-				var detail_factor = 0.7 + detail * 0.6
-				var micro_factor = 0.85 + micro * 0.3
-				var macro_factor = 0.9 + macro * 0.2
-				final_color = base_color * detail_factor * micro_factor * macro_factor
-				
-			elif soil_type == SoilType.PRAIRIE_SOIL or soil_type == SoilType.FOREST_SOIL or soil_type == SoilType.LOAMY_SOIL:
-				# Rich dark soil: organic texture with clumping
-				var detail_factor = 0.75 + detail * 0.5
-				var macro_factor = 0.85 + macro * 0.3
-				var micro_factor = 0.9 + micro * 0.2
-				final_color = base_color * detail_factor * macro_factor * micro_factor
-				# Add slight hue variation for organic feel
-				final_color = final_color.lerp(base_color * 1.1, micro * 0.15)
-				
-			elif soil_type == SoilType.MOUNTAIN_SOIL or soil_type == SoilType.ALPINE_SOIL:
-				# Rocky: sharp detail, high variation
-				var detail_factor = 0.6 + detail * 0.8
-				var macro_factor = 0.7 + macro * 0.6
-				var micro_factor = 0.8 + micro * 0.4
-				final_color = base_color * detail_factor * macro_factor * micro_factor
-				
-			elif soil_type == SoilType.CLAY_SOIL or soil_type == SoilType.SILT_SOIL:
-				# Clay/silt: smooth but with cracks
-				var detail_factor = 0.85 + detail * 0.3
-				var macro_factor = 0.8 + macro * 0.4  # Crack patterns
-				var micro_factor = 0.95 + micro * 0.1
-				final_color = base_color * detail_factor * macro_factor * micro_factor
-				
-			elif soil_type == SoilType.RED_SOIL or soil_type == SoilType.LATERITE_SOIL:
-				# Laterite: earthy texture with mineral streaks
-				var detail_factor = 0.75 + detail * 0.5
-				var macro_factor = 0.8 + macro * 0.4
-				var micro_factor = 0.88 + micro * 0.24
-				final_color = base_color * detail_factor * macro_factor * micro_factor
-				# Add reddish highlights
-				final_color.r = min(final_color.r * (1.0 + macro * 0.15), 1.0)
-				
-			elif soil_type == SoilType.SNOW_ICE:
-				# Snow: smooth with subtle detail
-				var detail_factor = 0.9 + detail * 0.2
-				var macro_factor = 0.92 + macro * 0.16
-				final_color = base_color * detail_factor * macro_factor
-				
-			else:
-				# Default: moderate detail
-				var detail_factor = 0.8 + detail * 0.4
-				var macro_factor = 0.85 + macro * 0.3
-				final_color = base_color * detail_factor * macro_factor
+			# Very subtle texture variation
+			var n = noise.get_noise_2d(float(x), float(y))
+			n = (n + 1.0) / 2.0
+			var variation = 0.92 + n * 0.16
+			var final_color = base_color * variation
 			
-			# Clamp to valid color range
+			# Wet soil is darker
+			if moisture > 0.65:
+				var wetness = (moisture - 0.65) * 0.6
+				final_color = final_color * (1.0 - wetness)
+			
+			# Altitude atmospheric fade
+			if height > 0.75:
+				var fade = (height - 0.75) * 1.2
+				final_color = final_color.lerp(Color(0.68, 0.72, 0.78), fade)
+			
+			# Natural desaturation
+			var grey = (final_color.r + final_color.g + final_color.b) / 3.0
+			final_color = final_color.lerp(Color(grey, grey, grey), 0.08)
+			
+			# Clamp
 			final_color.r = clamp(final_color.r, 0.0, 1.0)
 			final_color.g = clamp(final_color.g, 0.0, 1.0)
 			final_color.b = clamp(final_color.b, 0.0, 1.0)
@@ -432,38 +426,147 @@ func create_terrain_texture() -> ImageTexture:
 	
 	return ImageTexture.create_from_image(image)
 
-func get_soil_color(soil_type: SoilType) -> Color:
-	"""Get realistic color for each soil type"""
-	match soil_type:
-		SoilType.SANDY_SOIL:
-			return Color(0.85, 0.78, 0.65)  # Light tan sand
-		SoilType.DESERT_SOIL:
-			return Color(0.78, 0.70, 0.58)  # Dusty beige
-		SoilType.CLAY_SOIL:
-			return Color(0.62, 0.52, 0.45)  # Reddish-grey
-		SoilType.SILT_SOIL:
-			return Color(0.68, 0.60, 0.50)  # Medium brown
-		SoilType.LOAMY_SOIL:
-			return Color(0.52, 0.42, 0.32)  # Rich dark brown
-		SoilType.FOREST_SOIL:
-			return Color(0.38, 0.30, 0.24)  # Very dark brown (humus)
-		SoilType.PRAIRIE_SOIL:
-			return Color(0.30, 0.26, 0.22)  # Black-brown (chernozem)
-		SoilType.PEATY_SOIL:
-			return Color(0.28, 0.24, 0.20)  # Dark peat
-		SoilType.RED_SOIL:
-			return Color(0.68, 0.42, 0.35)  # Reddish-brown (laterite)
-		SoilType.LATERITE_SOIL:
-			return Color(0.72, 0.38, 0.30)  # Bright red
-		SoilType.VOLCANIC_SOIL:
-			return Color(0.35, 0.30, 0.28)  # Dark volcanic ash
-		SoilType.MOUNTAIN_SOIL:
-			return Color(0.55, 0.50, 0.46)  # Grey-brown rocky
-		SoilType.ALPINE_SOIL:
-			return Color(0.70, 0.68, 0.65)  # Light grey
-		SoilType.SNOW_ICE:
-			return Color(0.96, 0.97, 0.98)  # Bright white
-	return Color(0.6, 0.5, 0.4)  # Default
+func get_color_from_height(height: float, moisture: float) -> Color:
+	"""Real earth color gradient based on elevation - photorealistic tones"""
+	
+	# Photorealistic earth colors (like actual satellite imagery)
+	var low_color = Color(0.35, 0.40, 0.28)      # Dark green-brown - valleys
+	var mid_low_color = Color(0.45, 0.48, 0.35)  # Olive - plains
+	var mid_color = Color(0.52, 0.50, 0.40)      # Tan-olive - foothills
+	var mid_high_color = Color(0.58, 0.54, 0.46) # Warm grey-brown - mountains
+	var high_color = Color(0.62, 0.60, 0.54)     # Light grey-brown - high peaks
+	var peak_color = Color(0.68, 0.66, 0.62)     # Stone grey - highest peaks
+	
+	# Add more green to wet areas (vegetation)
+	if moisture > 0.5:
+		var green_boost = (moisture - 0.5) * 0.6
+		low_color = low_color.lerp(Color(0.30, 0.42, 0.28), green_boost)
+		mid_low_color = mid_low_color.lerp(Color(0.38, 0.50, 0.32), green_boost)
+		mid_color = mid_color.lerp(Color(0.44, 0.52, 0.36), green_boost)
+	
+	# Dry areas are more brown/tan
+	if moisture < 0.4:
+		var dry_factor = (0.4 - moisture) * 0.5
+		low_color = low_color.lerp(Color(0.48, 0.42, 0.32), dry_factor)
+		mid_low_color = mid_low_color.lerp(Color(0.56, 0.48, 0.36), dry_factor)
+		mid_color = mid_color.lerp(Color(0.60, 0.52, 0.40), dry_factor)
+	
+	# Smooth gradient interpolation
+	var color: Color
+	
+	if height < 0.2:
+		# Lowlands (0.0 - 0.2)
+		var t = height / 0.2
+		color = low_color.lerp(mid_low_color, t)
+	elif height < 0.4:
+		# Plains (0.2 - 0.4)
+		var t = (height - 0.2) / 0.2
+		color = mid_low_color.lerp(mid_color, t)
+	elif height < 0.6:
+		# Foothills (0.4 - 0.6)
+		var t = (height - 0.4) / 0.2
+		color = mid_color.lerp(mid_high_color, t)
+	elif height < 0.8:
+		# Mountains (0.6 - 0.8)
+		var t = (height - 0.6) / 0.2
+		color = mid_high_color.lerp(high_color, t)
+	else:
+		# High peaks (0.8 - 1.0)
+		var t = (height - 0.8) / 0.2
+		color = high_color.lerp(peak_color, t)
+	
+	return color
+
+func create_normal_map() -> ImageTexture:
+	"""Generate normal map from height data for realistic surface lighting"""
+	var tex_width = world_width * 4
+	var tex_height = world_height * 4
+	var image = Image.create(tex_width, tex_height, false, Image.FORMAT_RGB8)
+	
+	for y in range(tex_height):
+		for x in range(tex_width):
+			var tile_x = float(x) / 4.0
+			var tile_y = float(y) / 4.0
+			
+			# Sample neighboring heights for normal calculation
+			var h_center = sample_height_smooth(tile_x, tile_y)
+			var h_left = sample_height_smooth(tile_x - 0.5, tile_y)
+			var h_right = sample_height_smooth(tile_x + 0.5, tile_y)
+			var h_up = sample_height_smooth(tile_x, tile_y - 0.5)
+			var h_down = sample_height_smooth(tile_x, tile_y + 0.5)
+			
+			# Calculate normal from height differences
+			var dx = (h_right - h_left) * 2.0
+			var dy = (h_down - h_up) * 2.0
+			
+			var normal = Vector3(-dx, 2.0, -dy).normalized()
+			
+			# Convert to RGB (0-1 range to 0-255)
+			var color = Color(
+				normal.x * 0.5 + 0.5,
+				normal.y * 0.5 + 0.5,
+				normal.z * 0.5 + 0.5
+			)
+			
+			image.set_pixel(x, y, color)
+	
+	return ImageTexture.create_from_image(image)
+
+func create_detail_texture() -> ImageTexture:
+	"""Create high-frequency detail texture for close-up realism"""
+	var size = 512
+	var image = Image.create(size, size, false, Image.FORMAT_RGB8)
+	
+	var noise = FastNoiseLite.new()
+	noise.seed = randi()
+	noise.frequency = 0.8
+	noise.fractal_octaves = 4
+	
+	for y in range(size):
+		for x in range(size):
+			var n = noise.get_noise_2d(float(x), float(y))
+			n = (n + 1.0) / 2.0
+			
+			# Subtle brown/tan detail
+			var detail_color = Color(0.5, 0.48, 0.42) * (0.9 + n * 0.2)
+			image.set_pixel(x, y, detail_color)
+	
+	return ImageTexture.create_from_image(image)
+
+func create_detail_mask() -> ImageTexture:
+	"""Create mask for detail texture application"""
+	var size = 512
+	var image = Image.create(size, size, false, Image.FORMAT_L8)
+	
+	for y in range(size):
+		for x in range(size):
+			# Uniform detail application
+			image.set_pixel(x, y, Color(0.5, 0.5, 0.5))
+	
+	return ImageTexture.create_from_image(image)
+
+func sample_height_smooth(x: float, y: float) -> float:
+	"""Sample height with bilinear interpolation"""
+	x = clamp(x, 0, world_width - 1)
+	y = clamp(y, 0, world_height - 1)
+	
+	var x0 = int(floor(x))
+	var x1 = min(x0 + 1, world_width - 1)
+	var y0 = int(floor(y))
+	var y1 = min(y0 + 1, world_height - 1)
+	
+	var fx = x - x0
+	var fy = y - y0
+	
+	var h00 = height_map[y0][x0]
+	var h10 = height_map[y0][x1]
+	var h01 = height_map[y1][x0]
+	var h11 = height_map[y1][x1]
+	
+	var h0 = lerp(h00, h10, fx)
+	var h1 = lerp(h01, h11, fx)
+	
+	return lerp(h0, h1, fy)
 
 func get_height_at_position(pos: Vector2) -> float:
 	var x = int((pos.x / tile_size) + world_width / 2.0)
